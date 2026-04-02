@@ -1,6 +1,7 @@
 import { router, Stack } from "expo-router";
 import { ScrollView, View } from "react-native";
 import { Avatar, Card, Text } from "react-native-paper";
+import Animated, { FadeInDown } from "react-native-reanimated";
 import userData from "../data.json";
 import styles from "./AppStyles";
 
@@ -8,8 +9,13 @@ export default function UserList() {
     return (
         <>
             <Stack.Screen options={{ title: "userList" }} />
-            <ScrollView contentContainerStyle={styles.container}>
+            <ScrollView contentContainerStyle={styles.containerList}>
                 {userData.map((user, index) => (
+                    <Animated.View
+                        key={index}
+                        entering={FadeInDown.delay(index * 100).duration(300)}
+                        style={styles.cardWrapper}
+                    >
                     <Card
                         key={index}
                         style={styles.card}
@@ -29,6 +35,7 @@ export default function UserList() {
                             <Text style={styles.chevron}>›</Text>
                         </Card.Content>
                     </Card>
+                </Animated.View>
                 ))}
             </ScrollView>
         </>

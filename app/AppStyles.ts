@@ -9,6 +9,17 @@ const styles = StyleSheet.create({
         gap: 20,
         padding: 24,
     },
+    containerList: {
+        flexGrow: 1,
+        alignItems: "center",
+        backgroundColor: "#F2F4F7",
+        gap: 20,
+        padding: 24,
+    },
+    cardWrapper: {
+        width: "100%",
+        maxWidth: 480,
+    },
     title: {
         fontSize: 22,
         fontWeight: "700",
@@ -35,9 +46,6 @@ const styles = StyleSheet.create({
         borderRadius: 16,
         backgroundColor: "#1C1C2E",
         elevation: 3,
-        width: "100%",
-        maxWidth: 480,
-        alignSelf: "center",
     },
     cardContent: {
         flexDirection: "row",
