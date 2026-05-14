@@ -1,7 +1,7 @@
 import * as Location from "expo-location";
 import React, { useState } from "react";
 import { Button, Dimensions, StyleSheet, Text, View } from "react-native";
-import MapView, { Marker, Region, UrlTile } from "react-native-maps";
+import MapView, { MapPressEvent, Marker, MarkerDragStartEndEvent, Region, UrlTile } from "react-native-maps";
 
 type Coordinates = {
     latitude: number;
@@ -29,6 +29,14 @@ export default function App() {
         });
     };
 
+    const handleMapPress = (event: MapPressEvent) => {
+        setLocation(event.nativeEvent.coordinate);
+    };
+
+    const handleMarkerDragEnd = (event: MarkerDragStartEndEvent) => {
+        setLocation(event.nativeEvent.coordinate);
+    };
+
     // Define the region for the map based on the user's location
     const region: Region | undefined = location
         ? {
@@ -45,14 +53,14 @@ export default function App() {
                 <Button title="Get Geo Location" onPress={getLocation} />
             ) : (
                 <>
-                    <MapView style={styles.map} initialRegion={region}>
+                    <MapView style={styles.map} initialRegion={region} onPress={handleMapPress}>
                         {/* OpenStreetMap Tile */}
                         <UrlTile
-                            urlTemplate="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+                            urlTemplate="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
                         />
 
                         {/* Marker */}
-                        <Marker coordinate={location} title="My Location" />
+                        <Marker coordinate={location} title="My Location" draggable onDragEnd={handleMarkerDragEnd} />
                     </MapView>
 
                     <View style={styles.info}>
