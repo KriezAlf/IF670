@@ -1,98 +1,217 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import * as ImagePicker from 'expo-image-picker'
+import * as Location from 'expo-location'
+import * as MediaLibrary from 'expo-media-library'
+import * as Notifications from 'expo-notifications'
+import React, { useState, useEffect } from 'react'
+import {
+  ActivityIndicator,
+  Alert,
+  Image,
+  Platform,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+} from 'react-native'
+import { supabase } from '@/utils/supabase'
+import { layout, typography, buttons, homeStyles } from '@/stylesheet'
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldPlaySound: true,
+    shouldSetBadge: true,
+    shouldShowBanner: true,
+    shouldShowList: true,
+  }),
+})
 
-export default function HomeScreen() {
-  return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
-
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
-  );
+async function notifyUploadResult(
+  success: boolean,
+  latitude: string,
+  longitude: string,
+  errorMessage?: string
+) {
+  await Notifications.scheduleNotificationAsync({
+    content: {
+      title: success ? 'Upload Berhasil' : 'Upload Gagal',
+      body: success
+        ? `Foto berhasil diunggah.\nLat: ${latitude}\nLng: ${longitude}`
+        : `Gagal mengunggah foto.\n${errorMessage ?? 'Terjadi kesalahan.'}\nLat: ${latitude}\nLng: ${longitude}`,
+      data: { latitude, longitude },
+    },
+    trigger: null,
+  })
 }
 
-const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
-  },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
-  },
-});
+type Coordinates = {
+  latitude: string
+  longitude: string
+}
+
+function decode(base64: string): ArrayBuffer {
+  const binary = atob(base64)
+  const bytes = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i)
+  }
+  return bytes.buffer
+}
+
+export default function HomeScreen() {
+  const [image, setImage] = useState<ImagePicker.ImagePickerAsset | null>(null)
+  const [coords, setCoords] = useState<Coordinates | null>(null)
+  const [uploading, setUploading] = useState(false)
+
+  useEffect(() => {
+    async function setup() {
+      if (Platform.OS === 'android') {
+        await Notifications.setNotificationChannelAsync('default', {
+          name: 'default',
+          importance: Notifications.AndroidImportance.MAX,
+          vibrationPattern: [0, 250, 250, 250],
+          lightColor: '#FF231F7C',
+        })
+      }
+      await Notifications.requestPermissionsAsync()
+    }
+    setup()
+
+    const notificationListener = Notifications.addNotificationReceivedListener(() => {})
+    const responseListener = Notifications.addNotificationResponseReceivedListener(() => {})
+
+    return () => {
+      notificationListener.remove()
+      responseListener.remove()
+    }
+  }, [])
+
+  const openCamera = async () => {
+    const { status } = await ImagePicker.requestCameraPermissionsAsync()
+    if (status !== 'granted') {
+      Alert.alert('Permission Denied', 'Camera permission is required.')
+      return
+    }
+    const result = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 1, base64: true })
+    if (!result.canceled) setImage(result.assets[0])
+  }
+
+  const openGallery = async () => {
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync()
+    if (status !== 'granted') {
+      Alert.alert('Permission Denied', 'Gallery permission is required.')
+      return
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1, base64: true })
+    if (!result.canceled) setImage(result.assets[0])
+  }
+
+  const saveImage = async () => {
+    if (!image) return
+    const { status } = await MediaLibrary.requestPermissionsAsync()
+    if (status !== 'granted') {
+      Alert.alert('Permission Denied', 'Media library permission is required.')
+      return
+    }
+    await MediaLibrary.saveToLibraryAsync(image.uri)
+    Alert.alert('Saved', 'Image saved to gallery.')
+  }
+
+  const uploadToSupabase = async () => {
+    if (!image) return
+    setUploading(true)
+    let latitude = ''
+    let longitude = ''
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync()
+      if (status !== 'granted') {
+        Alert.alert('Permission Denied', 'Location permission is required.')
+        return
+      }
+
+      const loc = await Location.getCurrentPositionAsync({})
+      latitude = loc.coords.latitude.toString()
+      longitude = loc.coords.longitude.toString()
+      setCoords({ latitude, longitude })
+
+      if (!image.base64) throw new Error('Image base64 data is not available.')
+
+      const timestamp = Date.now()
+      const path = `camera/photo-${timestamp}.jpeg`
+      const { error: uploadError } = await supabase.storage
+        .from('images')
+        .upload(path, decode(image.base64), { contentType: 'image/jpeg' })
+
+      if (uploadError) throw uploadError
+
+      const { data: urlData } = supabase.storage.from('images').getPublicUrl(path)
+      const image_url = urlData.publicUrl
+
+      const { error: insertError } = await supabase
+        .from('photo')
+        .insert([{ latitude, longitude, image_url }])
+
+      if (insertError) throw insertError
+
+      await notifyUploadResult(true, latitude, longitude)
+    } catch (error: any) {
+      await notifyUploadResult(false, latitude, longitude, error?.message)
+      Alert.alert('Upload Failed', error?.message ?? 'Something went wrong.')
+    } finally {
+      setUploading(false)
+    }
+  }
+
+  return (
+    <ScrollView contentContainerStyle={[layout.scrollContent, homeStyles.background]}>
+      <Text style={typography.title}>Photo Upload</Text>
+      <Text style={typography.subtitle}>Take or select a photo to upload with location</Text>
+
+      <View style={homeStyles.previewContainer}>
+        {image ? (
+          <Image source={{ uri: image.uri }} style={homeStyles.preview} />
+        ) : (
+          <View style={homeStyles.placeholder}>
+            <Text style={homeStyles.placeholderIcon}>📷</Text>
+            <Text style={homeStyles.placeholderText}>No image selected</Text>
+          </View>
+        )}
+      </View>
+
+      <View style={layout.row}>
+        <Pressable style={buttons.secondary} onPress={openCamera}>
+          <Text style={buttons.secondaryText}>OPEN CAMERA</Text>
+        </Pressable>
+        <Pressable style={buttons.secondary} onPress={openGallery}>
+          <Text style={buttons.secondaryText}>OPEN GALLERY</Text>
+        </Pressable>
+      </View>
+
+      {coords && (
+        <View style={[layout.card, homeStyles.coordsCardColor]}>
+          <Text style={[typography.label, homeStyles.coordsLabelColor]}>Location</Text>
+          <Text style={[typography.caption, homeStyles.coordsText]}>Lat  {coords.latitude}</Text>
+          <Text style={[typography.caption, homeStyles.coordsText]}>Lng  {coords.longitude}</Text>
+        </View>
+      )}
+
+      {image && (
+        <View style={layout.group}>
+          <Pressable style={buttons.outline} onPress={saveImage}>
+            <Text style={buttons.outlineText}>SAVE IMAGE</Text>
+          </Pressable>
+          <Pressable
+            style={[buttons.primary, uploading && buttons.disabled]}
+            onPress={uploadToSupabase}
+            disabled={uploading}
+          >
+            {uploading ? (
+              <ActivityIndicator color="#fff" />
+            ) : (
+              <Text style={buttons.primaryText}>UPLOAD TO SUPABASE</Text>
+            )}
+          </Pressable>
+        </View>
+      )}
+    </ScrollView>
+  )
+}
